@@ -21,7 +21,6 @@ const path = require("path");
 const TOKEN = "";
 const CLIENT_ID = "1495626585078763620";
 const OWNER_ID = "1413932891787759752";
-const OWNER_ID_2 = "1311183910813569127";
 
 // ID do cargo Top 1
 const TOP_1_ROLE_ID = "1500212018051944638"; 
