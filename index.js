@@ -18,14 +18,13 @@ const {
 const fs = require("fs");
 const path = require("path");
 
-const TOKEN = process.env.TOKEN;
-const CLIENT_ID = process.env.CLIENT_ID;
-const GUILD_ID = process.env.GUILD_ID;
-const OWNER_ID = process.env.OWNER_ID_ID;
-const OWNER_ID_2 = process.env.OWNER_ID_2_ID;
+const TOKEN = "";
+const CLIENT_ID = "1495626585078763620";
+const OWNER_ID = "1413932891787759752";
+const OWNER_ID_2 = "1311183910813569127";
 
 // ID do cargo Top 1
-const TOP_1_ROLE_ID = process.env.TOP_1_ROLE_ID;
+const TOP_1_ROLE_ID = "1345164613561356348"; 
 
 const client = new Client({
     intents: [
@@ -52,7 +51,7 @@ function loadJSON(filename, fallback) {
     const fp = path.join(__dirname, filename);
     try {
         if (!fs.existsSync(fp)) { fs.writeFileSync(fp, JSON.stringify(fallback, null, 2)); return fallback; }
-        return JSON.parse(fs.readFileSync(fp, "utf-8") || JSON.stringify(fallback));
+        return JSON.parse(fp.endsWith(".json") ? fs.readFileSync(fp, "utf-8") : fallback);
     } catch { return fallback; }
 }
 let hosts = loadJSON("hosts.json", []);
@@ -230,32 +229,46 @@ function filaCheou(fila) {
     const m = MODOS[fila.modo];
     return fila.times.every(t => t.length >= m.porTime);
 }
+
+// ===== VISUAL DE FILA =====
 function buildFilaEmbed(fila) {
     const m = MODOS[fila.modo];
     const total = m.times * m.porTime;
     const inscritos = fila.times.reduce((a, t) => a + t.length, 0);
+    
+    let jogadoresTexto = "";
+    for (let i = 0; i < m.times; i++) {
+        const membros = fila.times[i].length > 0 ? fila.times[i].map(p => `• ${p.username}`).join("\n") : "Sem jogadores...";
+        jogadoresTexto += `**${TEAM_LABELS[i]}**\n${membros}\n\n`;
+    }
+
     const embed = new EmbedBuilder()
         .setColor(0x2b2d31)
-        .setTitle(`🎮 Fila ${fila.modo.toUpperCase()} Ranked`)
-        .setFooter({ text: `Aberta por ${fila.criadoPor} • ${inscritos}/${total} jogadores` });
-    for (let i = 0; i < m.times; i++) {
-        const membros = fila.times[i].length > 0 ? fila.times[i].map(p => `✅ ${p.username}`).join("\n") : "Aguardando...";
-        embed.addFields({ name: TEAM_LABELS[i], value: membros, inline: true });
-    }
+        .setTitle(`${fila.modo.toUpperCase()} | Fila`)
+        .setDescription(
+            `» Formato: \`${fila.modo} Stumbleguys\`\n` +
+            `💰 Preço: \`R$ 1,00\`\n\n` +
+            `👑 **Jogadores**\n` +
+            jogadoresTexto.trim()
+        )
+        .setFooter({ text: `Status: ${inscritos}/${total} jogadores` });
+    
     return embed;
 }
+
 function buildFilaButtons(fila) {
     const m = MODOS[fila.modo];
     const btns = [];
     for (let i = 0; i < m.times; i++) {
         const cheio = fila.times[i].length >= m.porTime;
-        btns.push(new ButtonBuilder().setCustomId(`fe_${i}`).setLabel(TEAM_LABELS[i]).setStyle(cheio ? ButtonStyle.Secondary : TEAM_BTN_STYLE[i]).setDisabled(cheio));
+        btns.push(new ButtonBuilder().setCustomId(`fe_${i}`).setLabel(`Entrar ${TEAM_LABELS[i]}`).setStyle(cheio ? ButtonStyle.Secondary : ButtonStyle.Success).setDisabled(cheio));
     }
-    btns.push(new ButtonBuilder().setCustomId("fs").setLabel("⬅ Sair").setStyle(ButtonStyle.Danger));
+    btns.push(new ButtonBuilder().setCustomId("fs").setLabel("Sair").setStyle(ButtonStyle.Danger));
     const rows = [];
     for (let i = 0; i < btns.length; i += 5) rows.push(new ActionRowBuilder().addComponents(btns.slice(i, i + 5)));
     return rows;
 }
+
 function buildResultadoBtns(fila) {
     const btns = fila.times.map((_, i) =>
         new ButtonBuilder().setCustomId(`rt_${i}`).setLabel(`🏆 ${TEAM_LABELS[i]} ganhou`).setStyle(TEAM_BTN_STYLE[i])
@@ -279,8 +292,8 @@ async function criarCanaisPartida(guild, fila) {
         
         const nome = `partida-${fila.modo}`;
         const texto = await guild.channels.create({ name: nome, type: ChannelType.GuildText, parent: cat.id, permissionOverwrites: ow });
-        const voz = await guild.channels.create({ name: `Voz ${fila.modo}`, type: ChannelType.GuildVoice, parent: cat.id, permissionOverwrites: ow });
-        return { texto, voz };
+        // Removida a criação do canal de voz
+        return { texto };
     } catch (e) { console.error(e); return null; }
 }
 
@@ -407,7 +420,8 @@ const commands = [
     new SlashCommandBuilder().setName("historico").setDescription("Ver histórico de partidas").addUserOption(o => o.setName("user").setDescription("Jogador")),
     new SlashCommandBuilder().setName("profile").setDescription("Ver perfil").addUserOption(o => o.setName("user").setDescription("Jogador")),
     new SlashCommandBuilder().setName("regras").setDescription("Ver as regras do servidor"),
-    new SlashCommandBuilder().setName("fila").setDescription("Abrir fila ranqueada").addStringOption(o => o.setName("modo").setDescription("Modo").setRequired(true).addChoices({ name: "1v1", value: "1v1" }, { name: "2v2", value: "2v2" }, { name: "3v3", value: "3v3" }, { name: "4v4", value: "4v4" }, { name: "1v1v1 (FFA)", value: "1v1v1" }, { name: "1v1v1v1 (FFA)", value: "1v1v1v1" }, { name: "2v2v2 (FFA)", value: "2v2v2" }, { name: "2v2v2v2 (FFA)", value: "2v2v2v2" })),
+    new SlashCommandBuilder().setName("setupfilas").setDescription("Configurar canal de filas automáticas (Admin)"),
+    new SlashCommandBuilder().setName("setupleaderboard").setDescription("Configurar canal de leaderboard automático (Admin)"),
     new SlashCommandBuilder().setName("adicionarpontos").setDescription("Adicionar RR (Admin)").addUserOption(o => o.setName("user").setDescription("Jogador").setRequired(true)).addIntegerOption(o => o.setName("quantidade").setDescription("Quantidade").setRequired(true)),
     new SlashCommandBuilder().setName("removerpontos").setDescription("Remover RR (Admin)").addUserOption(o => o.setName("user").setDescription("Jogador").setRequired(true)).addIntegerOption(o => o.setName("quantidade").setDescription("Quantidade").setRequired(true)),
     new SlashCommandBuilder().setName("resetseason").setDescription("Resetar season (Admin)"),
@@ -420,23 +434,76 @@ const commands = [
 ].map(c => c.toJSON());
 
 const rest = new REST({ version: "10" }).setToken(TOKEN);
-(async () => {
-    try { await rest.put(Routes.applicationGuildCommands(CLIENT_ID, GUILD_ID), { body: commands }); console.log("✅ Comandos registrados"); }
-    catch (e) { console.error(e); }
-})();
 
-client.once("ready", () => {
+// ===== AUTO-UPDATE LEADERBOARD & QUEUES =====
+let leaderboardMsgId = null;
+let leaderboardChannelId = null;
+
+async function updateLeaderboard() {
+    if (!leaderboardChannelId) return;
+    try {
+        const channel = await client.channels.fetch(leaderboardChannelId).catch(() => null);
+        if (!channel) return;
+
+        const sorted = Object.entries(db).filter(x => x[1].points !== -1).sort((a, b) => b[1].points - a[1].points).slice(0, 10);
+        const embed = new EmbedBuilder().setColor(0x00ff00).setTitle("🏆 Top 10 Jogadores (Atualizado a cada 10m)");
+        let desc = sorted.length ? "" : "Ninguém ranqueado ainda.";
+        sorted.forEach((x, i) => {
+            const r = getRank(x[1].points);
+            const emote = getRankEmote(channel.guild, r.emote);
+            desc += `**${i + 1}.** ${x[1].username || `<@${x[0]}>`} — ${x[1].points} RR ${emote}\n`;
+        });
+        embed.setDescription(desc).setTimestamp();
+
+        if (leaderboardMsgId) {
+            const msg = await channel.messages.fetch(leaderboardMsgId).catch(() => null);
+            if (msg) return await msg.edit({ embeds: [embed] });
+        }
+        const newMsg = await channel.send({ embeds: [embed] });
+        leaderboardMsgId = newMsg.id;
+    } catch (e) { console.error("Erro ao atualizar leaderboard:", e); }
+}
+
+client.once("ready", async () => {
     console.log(`🤖 Online como ${client.user.tag}`);
-    const guild = client.guilds.cache.get(GUILD_ID);
-    if (guild) atualizarTop1(guild);
+    try {
+        console.log("⏳ Registrando comandos globais...");
+        await rest.put(Routes.applicationCommands(CLIENT_ID), { body: commands });
+        console.log("✅ Comandos globais registrados com sucesso!");
+    } catch (e) { console.error("❌ Erro ao registrar comandos:", e); }
+    
+    client.guilds.cache.forEach(guild => atualizarTop1(guild));
+
+    // Inicia o loop de 10 minutos para o leaderboard
+    setInterval(updateLeaderboard, 10 * 60 * 1000);
 });
 
 client.on("interactionCreate", async interaction => {
     const uid = interaction.user.id;
-    const isAdmin = interaction.member.permissions.has(PermissionsBitField.Flags.Administrator) || uid === OWNER_ID || uid === OWNER_ID_2;
+    const isAdmin = interaction.member?.permissions?.has(PermissionsBitField.Flags.Administrator) || uid === OWNER_ID || uid === OWNER_ID_2;
 
     if (interaction.isChatInputCommand()) {
         const cmd = interaction.commandName;
+
+        if (cmd === "setupfilas") {
+            if (!isAdmin) return interaction.reply({ content: "Sem permissão.", ephemeral: true });
+            await interaction.reply("⏳ Criando filas automáticas...");
+            const modos = ["1v1", "2v2", "3v3", "4v4"];
+            for (const modo of modos) {
+                const m = MODOS[modo];
+                const fila = { modo, criadoPor: "Sistema", criadoPorId: "system", times: Array.from({ length: m.times }, () => []) };
+                const msg = await interaction.channel.send({ embeds: [buildFilaEmbed(fila)], components: buildFilaButtons(fila) });
+                filas.set(msg.id, fila);
+            }
+            return interaction.followUp("✅ Filas automáticas configuradas!");
+        }
+
+        if (cmd === "setupleaderboard") {
+            if (!isAdmin) return interaction.reply({ content: "Sem permissão.", ephemeral: true });
+            leaderboardChannelId = interaction.channelId;
+            await updateLeaderboard();
+            return interaction.reply("✅ Canal de Leaderboard configurado! Ele será atualizado a cada 10 minutos.");
+        }
 
         if (cmd === "rank") {
             const d = ensureUser(uid, interaction.user.username);
@@ -531,29 +598,23 @@ client.on("interactionCreate", async interaction => {
             return;
         }
 
-        if (cmd === "fila") {
-            const modo = interaction.options.getString("modo");
-            const emFila = estaEmAlgumaFila(uid);
-            const emPartida = estaEmAlgumaPartida(uid);
-            if (emFila || emPartida) {
-                acoesPendentes.set(uid, { tipo: 'fila', dados: { modo } });
-                const row = new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId("spam_sim").setLabel("Sim, cancelar atual").setStyle(ButtonStyle.Danger), new ButtonBuilder().setCustomId("spam_continuar").setLabel("Não, manter atual").setStyle(ButtonStyle.Secondary));
-                return interaction.reply({ content: "⚠️ Você já está em uma fila/partida. Deseja cancelar ela e criar uma nova ou deseja continuar?", components: [row], ephemeral: true });
-            }
-            const m = MODOS[modo];
-            const fila = { modo, criadoPor: interaction.user.username, criadoPorId: uid, times: Array.from({ length: m.times }, () => []) };
-            fila.times[0].push({ id: uid, username: interaction.user.username });
-            ensureUser(uid, interaction.user.username);
-            const msg = await interaction.reply({ embeds: [buildFilaEmbed(fila)], components: buildFilaButtons(fila), fetchReply: true });
-            filas.set(msg.id, fila);
-        }
-
         if (cmd === "cancel") {
             const emFila = estaEmAlgumaFila(uid);
             if (emFila) {
-                if (emFila.fila.criadoPorId === uid) { filas.delete(emFila.msgId); return interaction.reply("✅ Fila cancelada."); }
+                if (emFila.fila.criadoPorId === "system") {
+                    const tIdx = encontrarTime(emFila.fila, uid);
+                    emFila.fila.times[tIdx] = emFila.fila.times[tIdx].filter(p => p.id !== uid);
+                    const msg = await interaction.channel.messages.fetch(emFila.msgId).catch(() => null);
+                    if (msg) await msg.edit({ embeds: [buildFilaEmbed(emFila.fila)], components: buildFilaButtons(emFila.fila) });
+                    return interaction.reply({ content: "✅ Você saiu da fila.", ephemeral: true });
+                }
+                if (emFila.fila.criadoPorId === uid) {
+                    filas.delete(emFila.msgId); return interaction.reply("✅ Fila cancelada."); 
+                }
                 const tIdx = encontrarTime(emFila.fila, uid);
                 emFila.fila.times[tIdx] = emFila.fila.times[tIdx].filter(p => p.id !== uid);
+                const msg = await interaction.channel.messages.fetch(emFila.msgId).catch(() => null);
+                if (msg) await msg.edit({ embeds: [buildFilaEmbed(emFila.fila)], components: buildFilaButtons(emFila.fila) });
                 return interaction.reply({ content: "✅ Você saiu da fila.", ephemeral: true });
             }
             const emPartida = estaEmAlgumaPartida(uid);
@@ -640,28 +701,58 @@ client.on("interactionCreate", async interaction => {
         if (!pendente) return interaction.reply({ content: "Ação expirada.", ephemeral: true });
         if (cid === "spam_sim") {
             const emFila = estaEmAlgumaFila(uid);
-            if (emFila) { if (emFila.fila.criadoPorId === uid) filas.delete(emFila.msgId); else { const tIdx = encontrarTime(emFila.fila, uid); emFila.fila.times[tIdx] = emFila.fila.times[tIdx].filter(p => p.id !== uid); } }
+            if (emFila) { 
+                if (emFila.fila.criadoPorId === "system") {
+                    const tIdx = encontrarTime(emFila.fila, uid);
+                    emFila.fila.times[tIdx] = emFila.fila.times[tIdx].filter(p => p.id !== uid);
+                    const msg = await interaction.guild.channels.cache.get(interaction.channelId).messages.fetch(emFila.msgId).catch(() => null);
+                    if (msg) await msg.edit({ embeds: [buildFilaEmbed(emFila.fila)], components: buildFilaButtons(emFila.fila) });
+                } else if (emFila.fila.criadoPorId === uid) filas.delete(emFila.msgId); 
+                else { const tIdx = encontrarTime(emFila.fila, uid); emFila.fila.times[tIdx] = emFila.fila.times[tIdx].filter(p => p.id !== uid); } 
+            }
             const emPartida = estaEmAlgumaPartida(uid);
             if (emPartida) { partidas.delete(emPartida.chId); const canal = interaction.guild.channels.cache.get(emPartida.chId); if (canal) { await canal.send("⚠️ Partida cancelada para iniciar uma nova. Canal deletado em 5s."); setTimeout(async () => { try { await canal.delete(); } catch {} }, 5000); } }
-            if (pendente.tipo === 'fila') {
-                const modo = pendente.dados.modo; const m = MODOS[modo]; const fila = { modo, criadoPor: interaction.user.username, criadoPorId: uid, times: Array.from({ length: m.times }, () => []) }; fila.times[0].push({ id: uid, username: interaction.user.username }); const msg = await interaction.channel.send({ embeds: [buildFilaEmbed(fila)], components: buildFilaButtons(fila) }); filas.set(msg.id, fila); await interaction.update({ content: "✅ Fila anterior cancelada e nova criada!", components: [] });
-            } else if (pendente.tipo === 'entrar') {
-                const { msgId, tIdx } = pendente.dados; const fila = filas.get(msgId); if (!fila) return interaction.update({ content: "❌ Fila não existe mais.", components: [] }); fila.times[tIdx].push({ id: uid, username: interaction.user.username }); await interaction.update({ content: "✅ Fila anterior cancelada e você entrou na nova!", components: [] });
-                if (filaCheou(fila)) { filas.delete(msgId); const canais = await criarCanaisPartida(interaction.guild, fila); if (canais) { partidas.set(canais.texto.id, { fila, pendente: null, tentativas: 0 }); const embedP = new EmbedBuilder().setColor(0x5865f2).setTitle(`⚔️ Partida ${fila.modo.toUpperCase()} Iniciada!`).setDescription("Joguem e depois cliquem em quem ganhou!"); for (let i = 0; i < fila.times.length; i++) embedP.addFields({ name: TEAM_LABELS[i], value: fila.times[i].map(p => `<@${p.id}>`).join(", "), inline: true }); await canais.texto.send({ content: fila.times.flat().map(p => `<@${p.id}>`).join(" "), embeds: [embedP], components: buildResultadoBtns(fila) }); } }
+            
+            if (pendente.tipo === 'entrar') {
+                const { msgId, tIdx } = pendente.dados; const fila = filas.get(msgId); if (!fila) return interaction.update({ content: "❌ Fila não existe mais.", components: [] }); fila.times[tIdx].push({ id: uid, username: interaction.user.username }); await interaction.update({ content: "✅ Você entrou na fila!", components: [] });
+                if (filaCheou(fila)) {
+                    if (fila.criadoPorId !== "system") filas.delete(msgId);
+                    else { fila.times = Array.from({ length: MODOS[fila.modo].times }, () => []); } // Reseta fila automática
+                    const canais = await criarCanaisPartida(interaction.guild, fila); if (canais) { partidas.set(canais.texto.id, { fila, pendente: null, tentativas: 0 }); const embedP = new EmbedBuilder().setColor(0x5865f2).setTitle(`⚔️ Partida ${fila.modo.toUpperCase()} Iniciada!`).setDescription("Joguem e depois cliquem em quem ganhou!"); for (let i = 0; i < fila.times.length; i++) embedP.addFields({ name: TEAM_LABELS[i], value: fila.times[i].map(p => `<@${p.id}>`).join(", "), inline: true }); await canais.texto.send({ content: fila.times.flat().map(p => `<@${p.id}>`).join(" "), embeds: [embedP], components: buildResultadoBtns(fila) }); }
+                    if (fila.criadoPorId === "system") { const msg = await interaction.channel.messages.fetch(msgId).catch(() => null); if (msg) await msg.edit({ embeds: [buildFilaEmbed(fila)], components: buildFilaButtons(fila) }); }
+                } else { const msg = await interaction.channel.messages.fetch(msgId).catch(() => null); if (msg) await msg.edit({ embeds: [buildFilaEmbed(fila)], components: buildFilaButtons(fila) }); }
             }
-        } else await interaction.update({ content: "✅ Ação cancelada. Você continua na sua fila/partida atual.", components: [] });
+        } else await interaction.update({ content: "✅ Ação cancelada.", components: [] });
         acoesPendentes.delete(uid); return;
     }
 
     if (filas.has(interaction.message.id)) {
         const fila = filas.get(interaction.message.id);
-        if (cid === "fs") { const tIdx = encontrarTime(fila, uid); if (tIdx === -1) return interaction.reply({ content: "Você não está nesta fila.", ephemeral: true }); fila.times[tIdx] = fila.times[tIdx].filter(p => p.id !== uid); return interaction.update({ embeds: [buildFilaEmbed(fila)], components: buildFilaButtons(fila) }); }
+        if (cid === "fs") { 
+            const tIdx = encontrarTime(fila, uid); if (tIdx === -1) return interaction.reply({ content: "Você não está nesta fila.", ephemeral: true }); 
+            fila.times[tIdx] = fila.times[tIdx].filter(p => p.id !== uid); 
+            return interaction.update({ embeds: [buildFilaEmbed(fila)], components: buildFilaButtons(fila) }); 
+        }
         if (cid.startsWith("fe_")) {
             const tIdx = parseInt(cid.split("_")[1]); if (encontrarTime(fila, uid) !== -1) return interaction.reply({ content: "Você já está nesta fila.", ephemeral: true });
             const emFila = estaEmAlgumaFila(uid); const emPartida = estaEmAlgumaPartida(uid);
             if (emFila || emPartida) { acoesPendentes.set(uid, { tipo: 'entrar', dados: { msgId: interaction.message.id, tIdx } }); const row = new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId("spam_sim").setLabel("Sim, sair da outra").setStyle(ButtonStyle.Danger), new ButtonBuilder().setCustomId("spam_continuar").setLabel("Não, manter atual").setStyle(ButtonStyle.Secondary)); return interaction.reply({ content: "⚠️ Você já está em uma fila/partida. Deseja sair dela para entrar nesta?", components: [row], ephemeral: true }); }
+            
             fila.times[tIdx].push({ id: uid, username: interaction.user.username });
-            if (filaCheou(fila)) { filas.delete(interaction.message.id); await interaction.update({ content: "🎮 Partida iniciando...", embeds: [], components: [] }); const canais = await criarCanaisPartida(interaction.guild, fila); if (canais) { partidas.set(canais.texto.id, { fila, pendente: null, tentativas: 0 }); const embedP = new EmbedBuilder().setColor(0x5865f2).setTitle(`⚔️ Partida ${fila.modo.toUpperCase()} Iniciada!`).setDescription("Joguem e depois cliquem em quem ganhou!"); for (let i = 0; i < fila.times.length; i++) embedP.addFields({ name: TEAM_LABELS[i], value: fila.times[i].map(p => `<@${p.id}>`).join(", "), inline: true }); await canais.texto.send({ content: fila.times.flat().map(p => `<@${p.id}>`).join(" "), embeds: [embedP], components: buildResultadoBtns(fila) }); } } else await interaction.update({ embeds: [buildFilaEmbed(fila)], components: buildFilaButtons(fila) });
+            if (filaCheou(fila)) {
+                const copiaFila = JSON.parse(JSON.stringify(fila));
+                if (fila.criadoPorId !== "system") filas.delete(interaction.message.id);
+                else { fila.times = Array.from({ length: MODOS[fila.modo].times }, () => []); } // Reseta fila automática
+                
+                await interaction.update({ embeds: [buildFilaEmbed(fila)], components: buildFilaButtons(fila) });
+                const canais = await criarCanaisPartida(interaction.guild, copiaFila); 
+                if (canais) { 
+                    partidas.set(canais.texto.id, { fila: copiaFila, pendente: null, tentativas: 0 }); 
+                    const embedP = new EmbedBuilder().setColor(0x5865f2).setTitle(`⚔️ Partida ${copiaFila.modo.toUpperCase()} Iniciada!`).setDescription("Joguem e depois cliquem em quem ganhou!"); 
+                    for (let i = 0; i < copiaFila.times.length; i++) embedP.addFields({ name: TEAM_LABELS[i], value: copiaFila.times[i].map(p => `<@${p.id}>`).join(", "), inline: true }); 
+                    await canais.texto.send({ content: copiaFila.times.flat().map(p => `<@${p.id}>`).join(" "), embeds: [embedP], components: buildResultadoBtns(copiaFila) }); 
+                }
+            } else await interaction.update({ embeds: [buildFilaEmbed(fila)], components: buildFilaButtons(fila) });
         }
     }
 
