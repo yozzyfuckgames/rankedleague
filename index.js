@@ -18,12 +18,18 @@ const {
 const fs = require("fs");
 const path = require("path");
 
-const TOKEN = "";
-const CLIENT_ID = "1495626585078763620";
-const OWNER_ID = "1413932891787759752";
+// ===== CONFIGURAÇÃO VIA VARIÁVEIS DE AMBIENTE (DISCLOUD) =====
+const TOKEN = process.env.TOKEN;
+const CLIENT_ID = process.env.CLIENT_ID;
+const OWNER_ID = process.env.OWNER_ID || "1413932891787759752";
 
 // ID do cargo Top 1
-const TOP_1_ROLE_ID = "1500212018051944638"; 
+const TOP_1_ROLE_ID = process.env.TOP_1_ROLE_ID || "1345164613561356348"; 
+
+if (!TOKEN || !CLIENT_ID) {
+    console.error("❌ ERRO: As variáveis de ambiente TOKEN e CLIENT_ID não foram configuradas!");
+    process.exit(1);
+}
 
 const client = new Client({
     intents: [
@@ -291,7 +297,6 @@ async function criarCanaisPartida(guild, fila) {
         
         const nome = `partida-${fila.modo}`;
         const texto = await guild.channels.create({ name: nome, type: ChannelType.GuildText, parent: cat.id, permissionOverwrites: ow });
-        // Removida a criação do canal de voz
         return { texto };
     } catch (e) { console.error(e); return null; }
 }
@@ -715,9 +720,10 @@ client.on("interactionCreate", async interaction => {
             if (pendente.tipo === 'entrar') {
                 const { msgId, tIdx } = pendente.dados; const fila = filas.get(msgId); if (!fila) return interaction.update({ content: "❌ Fila não existe mais.", components: [] }); fila.times[tIdx].push({ id: uid, username: interaction.user.username }); await interaction.update({ content: "✅ Você entrou na fila!", components: [] });
                 if (filaCheou(fila)) {
+                    const copiaFila = JSON.parse(JSON.stringify(fila));
                     if (fila.criadoPorId !== "system") filas.delete(msgId);
                     else { fila.times = Array.from({ length: MODOS[fila.modo].times }, () => []); } // Reseta fila automática
-                    const canais = await criarCanaisPartida(interaction.guild, fila); if (canais) { partidas.set(canais.texto.id, { fila, pendente: null, tentativas: 0 }); const embedP = new EmbedBuilder().setColor(0x5865f2).setTitle(`⚔️ Partida ${fila.modo.toUpperCase()} Iniciada!`).setDescription("Joguem e depois cliquem em quem ganhou!"); for (let i = 0; i < fila.times.length; i++) embedP.addFields({ name: TEAM_LABELS[i], value: fila.times[i].map(p => `<@${p.id}>`).join(", "), inline: true }); await canais.texto.send({ content: fila.times.flat().map(p => `<@${p.id}>`).join(" "), embeds: [embedP], components: buildResultadoBtns(fila) }); }
+                    const canais = await criarCanaisPartida(interaction.guild, copiaFila); if (canais) { partidas.set(canais.texto.id, { fila: copiaFila, pendente: null, tentativas: 0 }); const embedP = new EmbedBuilder().setColor(0x5865f2).setTitle(`⚔️ Partida ${copiaFila.modo.toUpperCase()} Iniciada!`).setDescription("Joguem e depois cliquem em quem ganhou!"); for (let i = 0; i < copiaFila.times.length; i++) embedP.addFields({ name: TEAM_LABELS[i], value: copiaFila.times[i].map(p => `<@${p.id}>`).join(", "), inline: true }); await canais.texto.send({ content: copiaFila.times.flat().map(p => `<@${p.id}>`).join(" "), embeds: [embedP], components: buildResultadoBtns(copiaFila) }); }
                     if (fila.criadoPorId === "system") { const msg = await interaction.channel.messages.fetch(msgId).catch(() => null); if (msg) await msg.edit({ embeds: [buildFilaEmbed(fila)], components: buildFilaButtons(fila) }); }
                 } else { const msg = await interaction.channel.messages.fetch(msgId).catch(() => null); if (msg) await msg.edit({ embeds: [buildFilaEmbed(fila)], components: buildFilaButtons(fila) }); }
             }
